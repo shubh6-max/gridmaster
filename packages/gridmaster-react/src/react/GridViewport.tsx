@@ -28,6 +28,7 @@ export function GridViewport() {
     history,
     setHistory,
     clipboard,
+    clipboardOperationRef,
     setClipboard,
     updateRows,
     emitCellChange,
@@ -74,6 +75,15 @@ export function GridViewport() {
     enableWrapText,
   });
 
+  const isCellReadonly = React.useCallback(
+    (sourceRowIndex: number, column: (typeof visibleColumns)[number]) =>
+      resolveCellReadonly(
+        { getRowMeta: props.getRowMeta, getCellMeta: props.getCellMeta },
+        history.present.cellMeta, rows[sourceRowIndex], sourceRowIndex, column
+      ),
+    [props.getRowMeta, props.getCellMeta, history.present.cellMeta, rows]
+  );
+
   const { clearSelection, copy, cut, paste } = useClipboard({
     rows,
     displayRows,
@@ -83,11 +93,11 @@ export function GridViewport() {
     selection,
     clipboard,
     setClipboard,
+    operationRevision: clipboardOperationRef,
     updateRows,
     enableClipboard,
     enableEditing,
-    isCellReadonly: (sourceRowIndex, column) =>
-      resolveCellReadonly(props, history.present.cellMeta, rows[sourceRowIndex], sourceRowIndex, column),
+    isCellReadonly,
     emitCellChange,
     formulaEvaluator,
     clipboardValueMode: props.clipboardValueMode,
@@ -95,6 +105,7 @@ export function GridViewport() {
     onCopy: props.onCopy,
     onPaste: props.onPaste,
     onClipboardError: props.onClipboardError,
+    onOperationCanceled: props.onOperationCanceled,
   });
 
   // Evaluated DISPLAY value at display coordinates — drives Ctrl+Arrow data-edge jumps so hidden

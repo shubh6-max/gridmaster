@@ -171,6 +171,12 @@ interface GridMasterProps<T> {
 }
 ```
 
+An edit is canceled on commit if its original source position, column key, or resolved row ID no longer matches. Supply a stable `getRowId` for reorderable data; otherwise GridMaster uses a row's `id`, or its source index when no ID exists. Index-only identity cannot detect every replacement at the same position.
+
+An in-flight paste is canceled if its data, selection, columns, or editing settings change before the clipboard read completes, or if the grid unmounts. A pending cut similarly leaves its source intact when its inputs or write policy change, the grid unmounts, or another clipboard operation begins in the same grid, including through another control. Clipboard writes may already have completed when a cut is canceled. Keep these inputs stable during clipboard operations where practical; the consumer still owns server-side validation and authorization.
+
+Use the optional `onOperationCanceled` callback to notify users when an edit, cut or paste is canceled because its target or grid state changed. Its event contains `action` (`"edit"`, `"cut"`, or `"paste"`) and `reason` (`"target-changed"` for an edit, `"state-changed"` for clipboard operations). An intentional Escape/cancel and an operation abandoned because the grid unmounts do not invoke this callback. Clipboard cancellations can occur after the system clipboard has already changed.
+
 **All event types are exported** from the main entry:
 ```ts
 import type {

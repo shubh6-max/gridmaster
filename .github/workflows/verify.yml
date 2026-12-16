@@ -3,7 +3,7 @@ name: Verify
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'gridmaster-*']
 
 permissions:
   contents: read
@@ -32,3 +32,20 @@ jobs:
       - run: npm test
       # The publishable tarball must contain only dist/ + README + LICENSE + package.json.
       - run: npm pack --dry-run -w gridmaster-react
+
+  package-consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        react: [18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build
+      - run: bash tests/package-consumer-smoke.sh ${{ matrix.react }}

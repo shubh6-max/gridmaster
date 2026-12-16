@@ -397,6 +397,11 @@ export type GridClipboardErrorEvent = {
   error: unknown;
 };
 
+/** A pending write was canceled to avoid applying it to stale grid state. */
+export type GridOperationCanceledEvent =
+  | { action: "edit"; reason: "target-changed" }
+  | { action: "cut" | "paste"; reason: "state-changed" };
+
 /* =========================================================
    Column definition
    ========================================================= */
@@ -649,6 +654,8 @@ export type GridMasterProps<T extends object = GridRow> = {
   onPaste?: (event: GridClipboardEvent<T>) => void;
   /** Surfaces a failed clipboard read/write (permission denied, API missing) instead of silence (A-057). */
   onClipboardError?: (event: GridClipboardErrorEvent) => void;
+  /** Reports a write canceled because its target or grid state changed. */
+  onOperationCanceled?: (event: GridOperationCanceledEvent) => void;
   onValidationChange?: (errors: Record<string, string>) => void;
   onConditionalFormatsChange?: (formats: GridConditionalFormats) => void;
   createRowOnInsert?: GridInsertedRowFactory<T>;
