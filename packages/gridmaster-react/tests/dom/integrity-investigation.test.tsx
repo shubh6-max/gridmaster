@@ -101,6 +101,27 @@ it("applies a delayed paste when its view and permissions are unchanged", async 
   ]);
 });
 
+it("does not apply an older paste after a newer paste starts", async () => {
+  let resolveFirst!: (value: string) => void;
+  let resolveSecond!: (value: string) => void;
+  const first = new Promise<string>((resolve) => { resolveFirst = resolve; });
+  const second = new Promise<string>((resolve) => { resolveSecond = resolve; });
+  Object.defineProperty(navigator, "clipboard", { configurable: true,
+    value: { readText: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second) } });
+  const updateRows = vi.fn();
+  const onOperationCanceled = vi.fn();
+  const hook = renderHook(() => useClipboard({ rows, displayRows: rows,
+    displayRowIndexes: [0, 1], columns, selection, clipboard: null, setClipboard: vi.fn(),
+    updateRows, onOperationCanceled }));
+  let oldPaste!: Promise<void>;
+  let newPaste!: Promise<void>;
+  act(() => { oldPaste = hook.result.current.paste(); newPaste = hook.result.current.paste(); });
+  await act(async () => { resolveSecond("new"); await newPaste; resolveFirst("old"); await oldPaste; });
+  expect(updateRows).toHaveBeenCalledTimes(1);
+  expect(updateRows.mock.calls[0][0][0].value).toBe("new");
+  expect(onOperationCanceled).toHaveBeenCalledExactlyOnceWith({ action: "paste", reason: "state-changed" });
+});
+
 it("does not paste after the selection changes while the read is pending", async () => {
   let resolveRead!: (value: string) => void;
   Object.defineProperty(navigator, "clipboard", { configurable: true,

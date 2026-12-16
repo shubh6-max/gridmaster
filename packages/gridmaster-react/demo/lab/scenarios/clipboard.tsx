@@ -58,6 +58,10 @@ const checks: Check[] = [
     expect: "The cell stays unchanged and the log reports a canceled cut. Clipboard writes are often too fast to overlap manually; automated tests control their timing.",
   },
   {
+    do: "Start two paste operations into the same selection while the first clipboard read is still pending.",
+    expect: "Only the newer paste applies; the log reports the older paste was canceled. Clipboard reads may be too fast to overlap manually; automated tests control their timing.",
+  },
+  {
     do: 'Click "10,000-cell block", select A1, press Ctrl+V, then press Ctrl+Z once.',
     expect: "The 1000×10 block pastes (log: applied=10000, skipped 0; the last column K is read-only and untouched) and a SINGLE Ctrl+Z reverts all of it.",
   },

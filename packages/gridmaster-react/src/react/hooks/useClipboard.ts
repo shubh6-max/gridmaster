@@ -433,12 +433,13 @@ export function useClipboard<T extends object = GridRow>({
     cutRevision.current += 1;
     sharedOperationRevision.current += 1;
     const revision = pasteRevision.current;
+    const operation = sharedOperationRevision.current;
 
     // A-057: prefer the system clipboard whenever it can be read; fall back to the internal copy
     // only when it cannot (permission denied / API missing) — never because the text merely differs.
     const read = await readClipboardTextResult();
     if (!mounted.current) return;
-    if (revision !== pasteRevision.current) {
+    if (revision !== pasteRevision.current || operation !== sharedOperationRevision.current) {
       canceledCallback.current?.({ action: "paste", reason: "state-changed" });
       return;
     }
