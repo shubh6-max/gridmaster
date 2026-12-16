@@ -1,6 +1,6 @@
 {
   "name": "gridmaster-react",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Excel-like React grid library with selection, editing, sorting, filtering, clipboard, and spreadsheet-style UX.",
   "license": "MIT",
   "type": "module",
