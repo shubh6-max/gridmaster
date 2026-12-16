@@ -63,6 +63,8 @@ demo-dist/
 /*.py
 /test.md
 venv/
+.venv/
+.node-runtime/
 
 # Local tool state (per-machine; not shared): AI-assistant caches, vitest/vite temp files
 .impeccable/

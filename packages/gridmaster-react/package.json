@@ -28,7 +28,7 @@
     "test:dom": "vitest run",
     "size": "node scripts/size.mjs",
     "bench:state": "node --expose-gc tests/bench/state.bench.mjs",
-    "test": "npm run build && node tests/run.mjs && npm run test:dom",
+    "test": "npm run build && tsc -p tests/packed-types/tsconfig.json && node tests/run.mjs && npm run test:dom",
     "prepublishOnly": "npm run test"
   },
   "repository": {

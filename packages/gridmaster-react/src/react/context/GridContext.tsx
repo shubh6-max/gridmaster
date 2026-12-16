@@ -60,6 +60,8 @@ export type GridContextValue<T extends object = GridRow> = {
   colorFilters: GridColorFilters;
   colorSort: GridColorSort;
   clipboard: GridClipboardData;
+  /** Shared per-grid clipboard operation sequence; optional for hand-built provider values. */
+  clipboardOperationRef?: React.MutableRefObject<number>;
   formatPainterClipboard: GridFormatPainterClipboard;
   formatPainterMode: GridFormatPainterMode;
   fill: GridFillState;
@@ -158,8 +160,12 @@ export function GridProvider<T extends object = GridRow>({
   value: GridContextValue<T>;
   children: React.ReactNode;
 }) {
+  const localClipboardOperationRef = React.useRef(0);
   return (
-    <GridContext.Provider value={value as unknown as GridContextValue<GridRow>}>
+    <GridContext.Provider value={{
+      ...value,
+      clipboardOperationRef: value.clipboardOperationRef ?? localClipboardOperationRef,
+    } as unknown as GridContextValue<GridRow>}>
       {children}
     </GridContext.Provider>
   );

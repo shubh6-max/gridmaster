@@ -54,6 +54,14 @@ const checks: Check[] = [
     expect: "The log shows onClipboardError (action: cut) and the source cell is NOT cleared. Restore the permission afterwards.",
   },
   {
+    do: "Select a text cell, start Cut from the toolbar, then start Copy with Ctrl+C while the cut's clipboard write is still pending.",
+    expect: "The cell stays unchanged and the log reports a canceled cut. Clipboard writes are often too fast to overlap manually; automated tests control their timing.",
+  },
+  {
+    do: "Start two paste operations into the same selection while the first clipboard read is still pending.",
+    expect: "Only the newer paste applies; the log reports the older paste was canceled. Clipboard reads may be too fast to overlap manually; automated tests control their timing.",
+  },
+  {
     do: 'Click "10,000-cell block", select A1, press Ctrl+V, then press Ctrl+Z once.',
     expect: "The 1000×10 block pastes (log: applied=10000, skipped 0; the last column K is read-only and untouched) and a SINGLE Ctrl+Z reverts all of it.",
   },
@@ -65,6 +73,7 @@ function Body() {
   const [error, setError] = useState("");
   const [mode, setMode] = useState<GridClipboardValueMode>("raw");
   const [locale, setLocale] = useState("en-US");
+  const [notice, setNotice] = useState("");
 
   const columns = useMemo(
     () => [
@@ -100,6 +109,7 @@ function Body() {
         ))}
       </div>
       {error ? <div className="lab-error" role="alert">{error}</div> : null}
+      {notice && <p className="lab-muted" role="status">{notice}</p>}
       <div className="lab-controls">
         <Select label="clipboardValueMode" value={mode} options={["raw", "displayed"]} onChange={(v) => setMode(v === "displayed" ? "displayed" : "raw")} />
         <Select label="locale" value={locale} options={["en-US", "de-DE", "fr-FR"]} onChange={setLocale} />
@@ -127,6 +137,10 @@ function Body() {
         }
         onCellChange={(e) => log("onCellChange", { at: `${e.columnKey}${e.rowIndex + 1}`, value: e.value })}
         onClipboardError={(e) => log("onClipboardError", { action: e.action, error: String(e.error) })}
+        onOperationCanceled={(e) => {
+          setNotice(`The table changed before ${e.action} finished. Check the selection and try again.`);
+          log("onOperationCanceled", e);
+        }}
       />
       <EventLog api={events} />
     </>

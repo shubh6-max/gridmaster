@@ -1,10 +1,11 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type {
   GridCellChangeEvent,
   GridClipboardData,
   GridClipboardErrorEvent,
   GridClipboardEvent,
   GridClipboardValueMode,
+  GridOperationCanceledEvent,
   GridPasteSkipSummary,
   GridPasteSkippedCell,
   GridResolvedColumnDef,
@@ -44,6 +45,8 @@ type UseClipboardParams<T extends object = GridRow> = {
   selection: GridSelectionState;
   clipboard: GridClipboardData;
   setClipboard: React.Dispatch<React.SetStateAction<GridClipboardData>>;
+  /** Optional per-grid sequence shared by multiple clipboard controls. */
+  operationRevision?: React.MutableRefObject<number>;
   updateRows: (rows: T[]) => void;
   /** `enableClipboard={false}`: copy, cut and paste do nothing. Defaults to true. */
   enableClipboard?: boolean;
@@ -68,11 +71,15 @@ type UseClipboardParams<T extends object = GridRow> = {
   onCopy?: (event: GridClipboardEvent<T>) => void;
   onPaste?: (event: GridClipboardEvent<T>) => void;
   onClipboardError?: (event: GridClipboardErrorEvent) => void;
+  onOperationCanceled?: (event: GridOperationCanceledEvent) => void;
 };
 
 type WriteOutcome = "written" | "unchanged" | "unparseable";
 
 type WriteResult = { status: "ok" | "unavailable" | "error"; error?: unknown };
+
+// Clipboard revisions must update before browser events, but SSR has no layout phase.
+const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Write to the system clipboard, reporting whether it succeeded, is unavailable, or threw (A-057). */
 async function writeClipboardTextResult(text: string): Promise<WriteResult> {
@@ -230,6 +237,7 @@ export function useClipboard<T extends object = GridRow>({
   selection,
   clipboard,
   setClipboard,
+  operationRevision,
   updateRows,
   enableClipboard = true,
   enableEditing = true,
@@ -241,7 +249,31 @@ export function useClipboard<T extends object = GridRow>({
   onCopy,
   onPaste,
   onClipboardError,
+  onOperationCanceled,
 }: UseClipboardParams<T>) {
+  const localOperationRevision = useRef(0);
+  const sharedOperationRevision = operationRevision ?? localOperationRevision;
+  const mounted = useRef(false);
+  const canceledCallback = useRef(onOperationCanceled);
+  useClientLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useClientLayoutEffect(() => { canceledCallback.current = onOperationCanceled; }, [onOperationCanceled]);
+  // A delayed system clipboard read must not use an obsolete view or write policy.
+  const pasteRevision = useRef(0);
+  useClientLayoutEffect(() => {
+    pasteRevision.current += 1;
+    return () => { pasteRevision.current += 1; };
+  }, [rows, displayRowIndexes, columns, allColumns, selection, clipboard, enableClipboard,
+    enableEditing, isCellReadonly, locale]);
+  // Cut itself changes the internal clipboard, so that update must not invalidate its source.
+  const cutRevision = useRef(0);
+  useClientLayoutEffect(() => {
+    cutRevision.current += 1;
+    return () => { cutRevision.current += 1; };
+  }, [rows, displayRowIndexes, columns, allColumns, selection, enableClipboard,
+    enableEditing, isCellReadonly, locale]);
   // Visible-column index → absolute (all-columns) index, for formula column-reference shifting. Hidden
   // columns make these differ; without `allColumns` the two axes are identical (identity map).
   const absoluteColByKey = useMemo(() => {
@@ -338,6 +370,10 @@ export function useClipboard<T extends object = GridRow>({
     async (isCut = false) => {
       // Cut is copy + clear: it is a write, so a read-only/non-editable grid ignores it entirely.
       if (!enableClipboard || (isCut && !enableEditing)) return;
+      cutRevision.current += 1;
+      sharedOperationRevision.current += 1;
+      const revision = cutRevision.current;
+      const operation = sharedOperationRevision.current;
 
       const { data, bounds } = buildCopyMatrix();
       if (!bounds) {
@@ -356,10 +392,16 @@ export function useClipboard<T extends object = GridRow>({
       setClipboard(nextClipboard);
 
       const writeResult = await writeClipboardTextResult(clipboardToText(nextClipboard));
+      if (!mounted.current) return;
       if (writeResult.status === "error") {
         onClipboardError?.({ action: isCut ? "cut" : "copy", error: writeResult.error });
         // A-057: a failed cut must NOT clear the source (the data is not safely on the clipboard).
         if (isCut) return;
+      }
+
+      if (isCut && (revision !== cutRevision.current || operation !== sharedOperationRevision.current)) {
+        canceledCallback.current?.({ action: "cut", reason: "state-changed" });
+        return;
       }
 
       // Hand the consumer a defensive deep copy (never the live source array), so mutating the payload
@@ -382,15 +424,25 @@ export function useClipboard<T extends object = GridRow>({
       rows,
       selection,
       setClipboard,
+      sharedOperationRevision,
     ]
   );
 
   const paste = useCallback(async () => {
     if (!enableClipboard || !enableEditing) return;
+    cutRevision.current += 1;
+    sharedOperationRevision.current += 1;
+    const revision = pasteRevision.current;
+    const operation = sharedOperationRevision.current;
 
     // A-057: prefer the system clipboard whenever it can be read; fall back to the internal copy
     // only when it cannot (permission denied / API missing) — never because the text merely differs.
     const read = await readClipboardTextResult();
+    if (!mounted.current) return;
+    if (revision !== pasteRevision.current || operation !== sharedOperationRevision.current) {
+      canceledCallback.current?.({ action: "paste", reason: "state-changed" });
+      return;
+    }
     let matrix: string[][];
     // Formula-address-space top-left of the internal copy (source row + absolute column), present only
     // when the pasted data IS that copy. Relative references shift by (dest − this).
@@ -535,6 +587,7 @@ export function useClipboard<T extends object = GridRow>({
     onPaste,
     rows,
     selection,
+    sharedOperationRevision,
   ]);
 
   return {

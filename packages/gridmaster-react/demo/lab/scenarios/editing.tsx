@@ -75,6 +75,10 @@ const checks: Check[] = [
     do: "Double-click a Name cell and press Enter without changing anything.",
     expect: "No onCellChange line is logged for an unchanged commit.",
   },
+  {
+    do: 'Click "Reverse rows in 3 s". Immediately edit a Name cell, wait for the rows to reverse, then press Enter.',
+    expect: 'The draft is not written to the other person. The event log shows onOperationCanceled with action "edit".',
+  },
 ];
 
 function Body() {
@@ -84,6 +88,7 @@ function Body() {
   const [locale, setLocale] = useState("en-US");
   const [validate, setValidate] = useState(true);
   const [tick, setTick] = useState(0);
+  const [notice, setNotice] = useState("");
 
   const columns = useMemo<GridColumnDef<EditRow>[]>(
     () => [
@@ -132,8 +137,12 @@ function Body() {
         <button type="button" onClick={() => setTimeout(() => setTick((n) => n + 1), 3000)}>
           Re-render parent in 3 s
         </button>
+        <button type="button" onClick={() => setTimeout(() => setRows((current) => [...current].reverse()), 3000)}>
+          Reverse rows in 3 s
+        </button>
         <span className="lab-muted">parent renders triggered: {tick}</span>
       </div>
+      {notice && <p className="lab-muted" role="status">{notice}</p>}
       <GridMaster<EditRow>
         rows={rows}
         columns={columns}
@@ -143,6 +152,12 @@ function Body() {
         onRowsChange={(next) => setRows(next)}
         onCellChange={(e) => log("onCellChange", { at: `${e.columnKey}${e.rowIndex + 1}`, from: e.previousValue, to: e.value })}
         onValidationChange={(errors) => log("onValidationChange", { errors: Object.keys(errors).length })}
+        onOperationCanceled={(event) => {
+          setNotice(event.action === "edit"
+            ? "The table changed before your edit was saved. Try editing the cell again."
+            : `The table changed before ${event.action} finished. Check the selection and try again.`);
+          log("onOperationCanceled", event);
+        }}
       />
       <EventLog api={events} />
     </>

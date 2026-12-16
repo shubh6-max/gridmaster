@@ -1,6 +1,3 @@
-import "./styles/theme.css";
-import "./styles/grid.css";
-
 export type * from "./core/types";
 
 export type {

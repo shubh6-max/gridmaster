@@ -275,6 +275,7 @@ function ClipboardSection() {
     history,
     selection,
     clipboard,
+    clipboardOperationRef,
     setClipboard,
     updateRows,
     emitCellChange,
@@ -291,6 +292,15 @@ function ClipboardSection() {
   } = useGridContext();
   const canWriteClipboard = enableClipboard && enableEditing;
 
+  const isCellReadonly = React.useCallback(
+    (sourceRowIndex: number, column: (typeof visibleColumns)[number]) =>
+      resolveCellReadonly(
+        { getRowMeta: props.getRowMeta, getCellMeta: props.getCellMeta },
+        history.present.cellMeta, rows[sourceRowIndex], sourceRowIndex, column
+      ),
+    [props.getRowMeta, props.getCellMeta, history.present.cellMeta, rows]
+  );
+
   const { copy, cut, paste } = useClipboard({
     rows,
     displayRows,
@@ -300,11 +310,11 @@ function ClipboardSection() {
     selection,
     clipboard,
     setClipboard,
+    operationRevision: clipboardOperationRef,
     updateRows,
     enableClipboard,
     enableEditing,
-    isCellReadonly: (sourceRowIndex, column) =>
-      resolveCellReadonly(props, history.present.cellMeta, rows[sourceRowIndex], sourceRowIndex, column),
+    isCellReadonly,
     emitCellChange,
     formulaEvaluator,
     clipboardValueMode: props.clipboardValueMode,
@@ -312,6 +322,7 @@ function ClipboardSection() {
     onCopy: props.onCopy,
     onPaste: props.onPaste,
     onClipboardError: props.onClipboardError,
+    onOperationCanceled: props.onOperationCanceled,
   });
 
   return (

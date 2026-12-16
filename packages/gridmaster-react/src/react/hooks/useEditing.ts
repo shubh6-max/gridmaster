@@ -14,7 +14,7 @@ import type {
   GridRow,
   GridSelectionState,
 } from "../../core/types";
-import { getRowValue, isFormulaValue, parseCellValue, setRowValue } from "../../core/utils";
+import { getRowValue, isFormulaValue, parseCellValue, resolveGridRowId, setRowValue } from "../../core/utils";
 
 export type GridEditingTarget<T extends object = GridRow> = {
   displayRowIndex: number;
@@ -41,7 +41,7 @@ type UseEditingParams<T extends object = GridRow> = {
   /** Resolved `enableEditing` (false in readonly mode and for `enableEditing={false}`). Defaults to true. */
   enableEditing?: boolean;
   /** For per-cell/row `readonly` meta (A-084) and the `locale` used by strict parsing (item 7). */
-  props?: Pick<GridMasterProps<T>, "getRowMeta" | "getCellMeta" | "locale">;
+  props?: Pick<GridMasterProps<T>, "getRowMeta" | "getCellMeta" | "getRowId" | "locale" | "onOperationCanceled">;
   /** History cell meta, merged with `getCellMeta` for the shared read-only predicate (A-084). */
   cellMetaMap?: Record<string, GridCellMeta>;
 };
@@ -113,6 +113,7 @@ export function useEditing<T extends object = GridRow>({
   // merely because the parent handed down a new `rows` array identity on re-render.
   const sessionCellRef = useRef<GridEditCell>(null);
   const sessionValueRef = useRef<unknown>(undefined);
+  const sessionTargetRef = useRef<{ sourceRowIndex: number; columnKey: string; rowId: string } | null>(null);
 
   const activeTarget = useMemo(
     () =>
@@ -132,6 +133,11 @@ export function useEditing<T extends object = GridRow>({
   useEffect(() => {
     if (!activeTarget) {
       sessionCellRef.current = null;
+      if (sessionTargetRef.current) {
+        sessionTargetRef.current = null;
+        if (editingCell) setEditingCell(null);
+        props?.onOperationCanceled?.({ action: "edit", reason: "target-changed" });
+      }
       return;
     }
 
@@ -163,7 +169,7 @@ export function useEditing<T extends object = GridRow>({
       sessionValueRef.current = activeTarget.value;
       setEditingValue(activeTarget.value);
     }
-  }, [activeTarget, editingCell]);
+  }, [activeTarget, editingCell, props?.onOperationCanceled, setEditingCell]);
 
   useEffect(() => {
     if (editingCell) return;
@@ -200,6 +206,12 @@ export function useEditing<T extends object = GridRow>({
       );
       if (!nextCell || !target || target.readonly) return false;
 
+      sessionTargetRef.current = {
+        sourceRowIndex: target.sourceRowIndex,
+        columnKey: target.column.key,
+        rowId: resolveGridRowId(target.row, target.sourceRowIndex, props?.getRowId),
+      };
+
       setEditorAutoSelectOnFocus(initialValue === undefined);
 
       if (initialValue !== undefined) {
@@ -218,6 +230,7 @@ export function useEditing<T extends object = GridRow>({
       enableEditing,
       mode,
       rows,
+      props?.getRowId,
       resolvedProps,
       resolvedCellMetaMap,
       selection.anchor,
@@ -258,12 +271,14 @@ export function useEditing<T extends object = GridRow>({
       setEditingValue(activeTarget.value);
     }
     setEditingCell(null);
+    sessionTargetRef.current = null;
     setEditingOrigin(null);
     flushViewportFocusAfterEdit();
     return true;
   }, [activeTarget, flushViewportFocusAfterEdit, setEditingCell]);
 
   const closeEditor = useCallback(() => {
+    sessionTargetRef.current = null;
     setEditingCell(null);
     setEditingOrigin(null);
     flushViewportFocusAfterEdit();
@@ -271,8 +286,15 @@ export function useEditing<T extends object = GridRow>({
 
   const commitEditing = useCallback(
     (nextValue?: unknown) => {
-      if (!activeTarget || activeTarget.readonly) {
+      const original = sessionTargetRef.current;
+      const currentRowId = activeTarget && resolveGridRowId(activeTarget.row, activeTarget.sourceRowIndex, props?.getRowId);
+      if (!activeTarget || activeTarget.readonly || !original ||
+          original.sourceRowIndex !== activeTarget.sourceRowIndex ||
+          original.columnKey !== activeTarget.column.key ||
+          original.rowId !== currentRowId) {
         setEditingCell(null);
+        sessionTargetRef.current = null;
+        if (original) props?.onOperationCanceled?.({ action: "edit", reason: "target-changed" });
         return false;
       }
 
@@ -324,6 +346,8 @@ export function useEditing<T extends object = GridRow>({
       editingValue,
       emitCellChange,
       locale,
+      props?.getRowId,
+      props?.onOperationCanceled,
       rows,
       setEditingCell,
       updateRows,
