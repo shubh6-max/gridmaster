@@ -5,7 +5,7 @@
 // (and context) is the programmatic path, covered here through `useGridMaster` directly.
 // Language: TypeScript 6 (strict), React 19, vitest + jsdom.
 import { StrictMode, useState, type ReactElement } from "react";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
 import {
@@ -86,6 +86,7 @@ function mount(strict = false, extra?: Partial<GridMasterProps<Row>>) {
 async function edit(user: User, from: string, to: string) {
   await user.dblClick(shellOf(from));
   await user.keyboard(`{Control>}a{/Control}${to}{Enter}`);
+  await waitFor(() => expect(document.activeElement?.classList.contains("gm-viewport")).toBe(true));
 }
 
 /** Text of the first column of the rendered grid, i.e. what the user actually sees. */

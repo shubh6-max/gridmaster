@@ -2,7 +2,7 @@
 // hijack keys from toolbar/menu/formula-bar/header controls, must not leak across grids, must honour
 // `tabNavigation`, must ignore IME composition, and must wire PageUp/Down, Ctrl+Home/End, Ctrl+Arrow
 // and Home/End. Language: TypeScript 6 (strict), React 19, vitest + jsdom + @testing-library.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -267,6 +267,7 @@ describe("A-013 focused-grid shortcuts still work", () => {
     await user.click(screen.getByText("Name0"));
     await user.keyboard("X{Enter}"); // type-to-edit "X", commit
     expect(within(container).queryByText("Name0")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(container.querySelector(".gm-viewport")));
 
     await user.keyboard("{Control>}z{/Control}");
     expect(within(container).getByText("Name0")).toBeTruthy();
