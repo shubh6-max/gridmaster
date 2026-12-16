@@ -1,0 +1,56 @@
+name: Publish npm package
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Full SHA of the reviewed main commit to publish
+        required: true
+        type: string
+      expected_version:
+        description: Exact unpublished gridmaster-react version
+        required: true
+        type: string
+      confirm:
+        description: Type publish to authorize this release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+      - name: Verify selected commit and package version
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          test "${GITHUB_SHA}" = "$EXPECTED_COMMIT"
+          test "$(node -p "require('./packages/gridmaster-react/package.json').version")" = "$EXPECTED_VERSION"
+          if npm view "gridmaster-react@$EXPECTED_VERSION" version >/dev/null 2>&1; then
+            echo "Version is already published" >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run verify
+      - run: bash tests/package-consumer-smoke.sh 18
+      - run: bash tests/package-consumer-smoke.sh 19
+      - name: Upgrade npm for trusted publishing
+        run: npm install --global npm@11.5.1
+      - name: Publish package
+        run: npm publish --workspace gridmaster-react

@@ -12,7 +12,7 @@ GridMaster uses the `gridmaster-react` workspace in `packages/gridmaster-react`.
 
 ## Publish and verify
 
-Trusted publishing from a GitHub-hosted workflow is the proposed mechanism; it is not yet configured in this repository. Configure the npm trusted publisher to match the exact repository and workflow, use a supported npm/Node version, and grant `id-token: write` only to the publishing job. Follow the [npm trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/) for current requirements. Do not store a long-lived npm publish token in the repository.
+The manually triggered `.github/workflows/publish.yml` prepares trusted publishing; the npm-side trusted publisher still needs to be configured. Use owner `shubh6-max`, repository `gridmaster`, workflow filename `publish.yml`, and allow direct `npm publish`. The workflow requires the full reviewed `main` commit SHA, the exact package version, and the confirmation text `publish`. It runs the verification and package-consumer checks before publishing. Follow the [npm trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/) for current requirements. Do not store a long-lived npm publish token in the repository.
 
 Publish only the reviewed version and artifact from the intended pushed commit. After publication, verify the npm version, dist-tag, package contents and provenance where available. Prepare the corresponding GitHub release and notes for the same commit/version. If one operation succeeds and another fails, inspect the public registry and GitHub before retrying: a published npm version cannot be overwritten.
 
